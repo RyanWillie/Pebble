@@ -1,8 +1,7 @@
 import type { Command } from "commander";
-import { getDb } from "../db/connection";
 import { resolveId } from "../services/id";
 import { addLabel, getLabels, removeLabel } from "../services/issue";
-import { isJson } from "./helpers";
+import { isJson, getContext } from "./helpers";
 
 export function registerLabel(program: Command): void {
   const label = program.command("label").description("Manage labels on issues");
@@ -13,10 +12,10 @@ export function registerLabel(program: Command): void {
     .argument("<id>", "Issue ID (or unique prefix)")
     .argument("<label>", "Label to add")
     .action((idPrefix: string, labelName: string) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        addLabel(db, idPrefix, labelName);
-        const id = resolveId(db, idPrefix);
+        addLabel(db, idPrefix, labelName, projectId);
+        const id = resolveId(db, idPrefix, projectId);
 
         if (isJson(program)) {
           console.log(JSON.stringify({ id, label: labelName }, null, 2));
@@ -38,10 +37,10 @@ export function registerLabel(program: Command): void {
     .argument("<id>", "Issue ID (or unique prefix)")
     .argument("<label>", "Label to remove")
     .action((idPrefix: string, labelName: string) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const id = resolveId(db, idPrefix);
-        removeLabel(db, idPrefix, labelName);
+        const id = resolveId(db, idPrefix, projectId);
+        removeLabel(db, idPrefix, labelName, projectId);
 
         if (isJson(program)) {
           console.log(JSON.stringify({ removed: true, id, label: labelName }, null, 2));
@@ -62,9 +61,9 @@ export function registerLabel(program: Command): void {
     .description("List labels on an issue")
     .argument("<id>", "Issue ID (or unique prefix)")
     .action((idPrefix: string) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const id = resolveId(db, idPrefix);
+        const id = resolveId(db, idPrefix, projectId);
         const labels = getLabels(db, id);
 
         if (isJson(program)) {

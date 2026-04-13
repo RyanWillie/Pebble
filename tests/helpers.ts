@@ -13,6 +13,32 @@ export function createTestDb(): Database {
 }
 
 /**
+ * Creates a test project in the database and returns its ID.
+ */
+export function seedProject(
+  db: Database,
+  overrides: Partial<{
+    id: string;
+    name: string;
+    path: string;
+    created_at: string;
+  }> = {}
+): string {
+  const id = overrides.id ?? Math.random().toString(16).slice(2, 10);
+  const now = new Date().toISOString();
+  db.run(
+    "INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, ?)",
+    [
+      id,
+      overrides.name ?? `test-project-${id}`,
+      overrides.path ?? `/tmp/test-project-${id}`,
+      overrides.created_at ?? now,
+    ]
+  );
+  return id;
+}
+
+/**
  * Inserts a minimal issue directly into the DB for test setup.
  * Returns the generated ID. Bypasses service layer for isolation.
  */
@@ -21,6 +47,7 @@ export function seedIssue(
   overrides: Partial<{
     id: string;
     parent_id: string | null;
+    project_id: string | null;
     title: string;
     description: string;
     status: string;
@@ -35,11 +62,12 @@ export function seedIssue(
   const now = new Date().toISOString();
   const id = overrides.id ?? Math.random().toString(16).slice(2, 10);
   db.run(
-    `INSERT INTO issues (id, parent_id, title, description, status, priority, type, assignee, created_at, updated_at, closed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO issues (id, parent_id, project_id, title, description, status, priority, type, assignee, created_at, updated_at, closed_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       overrides.parent_id ?? null,
+      overrides.project_id ?? null,
       overrides.title ?? `Test Issue ${id}`,
       overrides.description ?? "",
       overrides.status ?? "open",

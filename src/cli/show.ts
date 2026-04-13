@@ -1,9 +1,8 @@
 import type { Command } from "commander";
-import { getDb } from "../db/connection";
 import { getIssue, getLabels } from "../services/issue";
 import { getEvents } from "../services/event";
 import { getDependencies } from "../services/dependency";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerShow(program: Command): void {
   program
@@ -11,9 +10,9 @@ export function registerShow(program: Command): void {
     .description("Show issue details")
     .argument("<id>", "Issue ID (or unique prefix)")
     .action((idPrefix: string) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const issue = getIssue(db, idPrefix);
+        const issue = getIssue(db, idPrefix, projectId);
         const labels = getLabels(db, issue.id);
         const events = getEvents(db, issue.id);
         const dependencies = getDependencies(db, issue.id);

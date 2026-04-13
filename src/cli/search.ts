@@ -1,7 +1,6 @@
 import type { Command } from "commander";
-import { getDb } from "../db/connection";
 import { searchIssues } from "../services/search";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerSearch(program: Command): void {
   program
@@ -15,9 +14,9 @@ export function registerSearch(program: Command): void {
         console.error("Invalid --limit value. Must be a positive integer.");
         process.exit(1);
       }
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const issues = searchIssues(db, query, limit);
+        const issues = searchIssues(db, query, limit, projectId);
         output(issues, isJson(program));
       } catch (e: unknown) {
         console.error(e instanceof Error ? e.message : String(e));

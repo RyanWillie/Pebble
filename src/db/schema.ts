@@ -1,12 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { up as migration001, version as v1 } from "./migrations/001_initial";
+import { up as migration002, version as v2 } from "./migrations/002_projects";
 
 interface Migration {
   version: number;
   up: (db: Database) => void;
 }
 
-const migrations: Migration[] = [{ version: v1, up: migration001 }];
+const migrations: Migration[] = [
+  { version: v1, up: migration001 },
+  { version: v2, up: migration002 },
+];
 
 function getCurrentVersion(db: Database): number {
   try {

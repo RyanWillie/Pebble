@@ -1,9 +1,8 @@
 import { type Command, Option } from "commander";
-import { getDb } from "../db/connection";
 import { updateIssue } from "../services/issue";
 import type { Priority, IssueType, Status } from "../models/enums";
 import { STATUSES, PRIORITIES, ISSUE_TYPES } from "../models/enums";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerUpdate(program: Command): void {
   program
@@ -30,9 +29,9 @@ export function registerUpdate(program: Command): void {
         process.exit(1);
       }
 
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const issue = updateIssue(db, idPrefix, updates);
+        const issue = updateIssue(db, idPrefix, updates, projectId);
 
         if (isJson(program)) {
           output(issue, true);

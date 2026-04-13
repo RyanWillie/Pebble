@@ -12,6 +12,7 @@ import { registerLabel } from "./label";
 import { registerSearch } from "./search";
 import { registerClaim } from "./claim";
 import { registerTree } from "./tree";
+import { registerProjects } from "./projects";
 
 const program = new Command();
 
@@ -20,7 +21,8 @@ program
   .description("Pebble — a simple dependency-aware issue tracker")
   .version(pkg.version)
   .option("--json", "Output in JSON format")
-  .option("--dir <path>", "Path to .pebble directory");
+  .option("-g, --global", "Show issues across all projects")
+  .option("--project <name>", "Target a specific project by name or ID");
 
 registerInit(program);
 registerCreate(program);
@@ -34,5 +36,6 @@ registerLabel(program);
 registerSearch(program);
 registerClaim(program);
 registerTree(program);
+registerProjects(program);
 
 export { program };

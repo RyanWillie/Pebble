@@ -1,9 +1,8 @@
 import { type Command, Option } from "commander";
-import { getDb } from "../db/connection";
 import { createIssue } from "../services/issue";
 import type { Priority, IssueType } from "../models/enums";
 import { PRIORITIES, ISSUE_TYPES } from "../models/enums";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerCreate(program: Command): void {
   program
@@ -17,8 +16,13 @@ export function registerCreate(program: Command): void {
     .option("--parent <id>", "Parent issue ID")
     .option("-l, --label <labels...>", "Labels to add")
     .action((title: string, opts) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
+        if (!projectId) {
+          console.error("Cannot create an issue in global mode. Use --project <name> or run from a registered project.");
+          process.exit(1);
+        }
+
         const issue = createIssue(db, {
           title,
           description: opts.desc,
@@ -27,6 +31,7 @@ export function registerCreate(program: Command): void {
           assignee: opts.assignee,
           parentId: opts.parent,
           labels: opts.label,
+          projectId,
         });
 
         if (isJson(program)) {

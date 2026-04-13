@@ -1,7 +1,6 @@
 import type { Command } from "commander";
-import { getDb } from "../db/connection";
 import { updateIssue } from "../services/issue";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerClaim(program: Command): void {
   program
@@ -10,12 +9,12 @@ export function registerClaim(program: Command): void {
     .argument("<id>", "Issue ID (or unique prefix)")
     .option("-a, --assignee <name>", "Assign to someone")
     .action((idPrefix: string, opts) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
         const updates: Record<string, string> = { status: "in_progress" };
         if (opts.assignee) updates.assignee = opts.assignee;
 
-        const issue = updateIssue(db, idPrefix, updates);
+        const issue = updateIssue(db, idPrefix, updates, projectId);
 
         if (isJson(program)) {
           output(issue, true);

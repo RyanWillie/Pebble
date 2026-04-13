@@ -6,10 +6,23 @@ export function generateId(title: string): string {
   return hash.slice(0, 8);
 }
 
-export function resolveId(db: Database, prefix: string): string {
-  const rows = db.query("SELECT id FROM issues WHERE id LIKE ? || '%'").all(prefix) as {
-    id: string;
-  }[];
+/**
+ * Resolve an issue ID prefix to a full ID.
+ * When projectId is provided, only matches within that project.
+ * When projectId is null (global mode), matches across all projects.
+ */
+export function resolveId(db: Database, prefix: string, projectId?: string | null): string {
+  let rows: { id: string }[];
+
+  if (projectId !== undefined && projectId !== null) {
+    rows = db
+      .query("SELECT id FROM issues WHERE id LIKE ? || '%' AND project_id = ?")
+      .all(prefix, projectId) as { id: string }[];
+  } else {
+    rows = db
+      .query("SELECT id FROM issues WHERE id LIKE ? || '%'")
+      .all(prefix) as { id: string }[];
+  }
 
   if (rows.length === 0) {
     throw new Error(`No issue found matching '${prefix}'.`);

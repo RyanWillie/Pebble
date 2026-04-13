@@ -1,7 +1,6 @@
 import type { Command } from "commander";
-import { getDb } from "../db/connection";
 import { closeIssue } from "../services/issue";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerClose(program: Command): void {
   program
@@ -10,9 +9,9 @@ export function registerClose(program: Command): void {
     .argument("<id>", "Issue ID (or unique prefix)")
     .option("-r, --reason <reason>", "Reason for closing")
     .action((idPrefix: string, opts) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const issue = closeIssue(db, idPrefix, opts.reason);
+        const issue = closeIssue(db, idPrefix, opts.reason, projectId);
 
         if (isJson(program)) {
           output(issue, true);

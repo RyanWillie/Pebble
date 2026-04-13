@@ -3,6 +3,7 @@ import type { IssueType, Priority, Status } from "./enums";
 export interface Issue {
   id: string;
   parent_id: string | null;
+  project_id: string | null;
   title: string;
   description: string;
   status: Status;
@@ -22,6 +23,7 @@ export interface IssueCreateInput {
   assignee?: string;
   parentId?: string;
   labels?: string[];
+  projectId?: string;
 }
 
 export interface IssueUpdateInput {
@@ -42,4 +44,5 @@ export interface IssueListFilter {
   parentId?: string;
   limit?: number;
   all?: boolean;
+  projectId?: string | null;
 }

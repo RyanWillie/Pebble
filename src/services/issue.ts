@@ -23,11 +23,12 @@ export function createIssue(db: Database, input: IssueCreateInput): Issue {
     id = generateId(input.title);
   }
 
-  const parentId = input.parentId ? resolveId(db, input.parentId) : null;
+  const parentId = input.parentId ? resolveId(db, input.parentId, input.projectId) : null;
 
   const issue: Issue = {
     id,
     parent_id: parentId,
+    project_id: input.projectId ?? null,
     title: input.title,
     description: input.description ?? "",
     status: "open",
@@ -42,11 +43,12 @@ export function createIssue(db: Database, input: IssueCreateInput): Issue {
   // Wrap all writes in a transaction for atomicity
   db.transaction(() => {
     db.run(
-      `INSERT INTO issues (id, parent_id, title, description, status, priority, type, assignee, created_at, updated_at, closed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO issues (id, parent_id, project_id, title, description, status, priority, type, assignee, created_at, updated_at, closed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         issue.id,
         issue.parent_id,
+        issue.project_id,
         issue.title,
         issue.description,
         issue.status,
@@ -73,8 +75,8 @@ export function createIssue(db: Database, input: IssueCreateInput): Issue {
   return issue;
 }
 
-export function getIssue(db: Database, idPrefix: string): Issue {
-  const id = resolveId(db, idPrefix);
+export function getIssue(db: Database, idPrefix: string, projectId?: string | null): Issue {
+  const id = resolveId(db, idPrefix, projectId);
   const issue = db.query("SELECT * FROM issues WHERE id = ?").get(id) as Issue | null;
   if (!issue) {
     throw new Error(`Issue '${id}' not found.`);
@@ -82,8 +84,8 @@ export function getIssue(db: Database, idPrefix: string): Issue {
   return issue;
 }
 
-export function updateIssue(db: Database, idPrefix: string, updates: IssueUpdateInput): Issue {
-  const id = resolveId(db, idPrefix);
+export function updateIssue(db: Database, idPrefix: string, updates: IssueUpdateInput, projectId?: string | null): Issue {
+  const id = resolveId(db, idPrefix, projectId);
   const current = getIssue(db, id);
   const now = new Date().toISOString();
 
@@ -125,8 +127,8 @@ export function updateIssue(db: Database, idPrefix: string, updates: IssueUpdate
   return getIssue(db, id);
 }
 
-export function closeIssue(db: Database, idPrefix: string, reason?: string): Issue {
-  const id = resolveId(db, idPrefix);
+export function closeIssue(db: Database, idPrefix: string, reason?: string, projectId?: string | null): Issue {
+  const id = resolveId(db, idPrefix, projectId);
   const current = getIssue(db, id);
 
   if (current.status === "closed") {
@@ -156,6 +158,14 @@ export function listIssues(db: Database, filter: IssueListFilter): Issue[] {
   const conditions: string[] = [];
   const params: (string | number)[] = [];
 
+  // Project scoping: when projectId is explicitly set, filter by it
+  // When projectId is null (global mode), show all
+  // When projectId is undefined, show all (backward compat)
+  if (filter.projectId !== undefined && filter.projectId !== null) {
+    conditions.push("project_id = ?");
+    params.push(filter.projectId);
+  }
+
   if (!filter.all) {
     conditions.push("status != 'closed'");
   }
@@ -176,7 +186,7 @@ export function listIssues(db: Database, filter: IssueListFilter): Issue[] {
     params.push(filter.assignee);
   }
   if (filter.parentId) {
-    const parentId = resolveId(db, filter.parentId);
+    const parentId = resolveId(db, filter.parentId, filter.projectId);
     conditions.push("parent_id = ?");
     params.push(parentId);
   }
@@ -203,29 +213,41 @@ export function listIssues(db: Database, filter: IssueListFilter): Issue[] {
     .all(...params) as Issue[];
 }
 
-export function getReadyIssues(db: Database, limit = 20): Issue[] {
+export function getReadyIssues(db: Database, limit = 20, projectId?: string | null): Issue[] {
+  const conditions = [
+    "i.status = 'open'",
+    `NOT EXISTS (
+       SELECT 1 FROM dependencies d
+       JOIN issues blocker ON d.target_id = blocker.id
+       WHERE d.source_id = i.id
+       AND d.kind = 'blocks'
+       AND blocker.status NOT IN ('closed', 'deferred')
+     )`,
+  ];
+  const params: (string | number)[] = [];
+
+  if (projectId !== undefined && projectId !== null) {
+    conditions.push("i.project_id = ?");
+    params.push(projectId);
+  }
+
+  params.push(limit);
+
   return db
     .query(
       `SELECT i.* FROM issues i
-       WHERE i.status = 'open'
-       AND NOT EXISTS (
-         SELECT 1 FROM dependencies d
-         JOIN issues blocker ON d.target_id = blocker.id
-         WHERE d.source_id = i.id
-         AND d.kind = 'blocks'
-         AND blocker.status NOT IN ('closed', 'deferred')
-       )
+       WHERE ${conditions.join(" AND ")}
        ORDER BY CASE i.priority
          WHEN 'critical' THEN 0 WHEN 'high' THEN 1
          WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4
        END, i.updated_at DESC
        LIMIT ?`
     )
-    .all(limit) as Issue[];
+    .all(...params) as Issue[];
 }
 
-export function addLabel(db: Database, idPrefix: string, label: string): void {
-  const id = resolveId(db, idPrefix);
+export function addLabel(db: Database, idPrefix: string, label: string, projectId?: string | null): void {
+  const id = resolveId(db, idPrefix, projectId);
   const now = new Date().toISOString();
   try {
     db.run("INSERT INTO labels (issue_id, label, created_at) VALUES (?, ?, ?)", [id, label, now]);
@@ -235,8 +257,8 @@ export function addLabel(db: Database, idPrefix: string, label: string): void {
   recordEvent(db, id, "label_added", null, label);
 }
 
-export function removeLabel(db: Database, idPrefix: string, label: string): void {
-  const id = resolveId(db, idPrefix);
+export function removeLabel(db: Database, idPrefix: string, label: string, projectId?: string | null): void {
+  const id = resolveId(db, idPrefix, projectId);
   const result = db.run("DELETE FROM labels WHERE issue_id = ? AND label = ?", [id, label]);
   if (result.changes === 0) {
     throw new Error(`Label '${label}' not found on ${id}.`);

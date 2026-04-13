@@ -3,19 +3,20 @@ import { join, relative, dirname } from "path";
 
 const SKILL_TEMPLATE = `---
 name: pebble
-description: Use when managing issues, tasks, bugs, or dependencies in this project. This project uses Pebble (pb) for local issue tracking.
+description: Use when managing issues, tasks, bugs, or dependencies in this project. This project uses Pebble (pb) for issue tracking.
 ---
 
 # Pebble Issue Tracker
 
-This project uses **Pebble** (\`pb\`) for local, file-based issue tracking. All data lives in the \`.pebble/\` directory (SQLite database). No network access or external services required.
+This project uses **Pebble** (\`pb\`) for issue tracking. All data lives in a global SQLite database at \`~/.pebble/pebble.db\`. Issues are scoped to projects — by default, commands only show issues for the current project.
 
 ## Quick Reference
 
 | Command | Description |
 |---------|-------------|
 | \`pb create <title>\` | Create a new issue |
-| \`pb list\` | List open issues |
+| \`pb list\` | List open issues (current project) |
+| \`pb list --global\` | List open issues across all projects |
 | \`pb show <id>\` | Show issue details, history, and dependencies |
 | \`pb update <id>\` | Update issue fields |
 | \`pb close <id>\` | Close an issue |
@@ -23,10 +24,21 @@ This project uses **Pebble** (\`pb\`) for local, file-based issue tracking. All 
 | \`pb dep add <src> <tgt>\` | Add a dependency between issues |
 | \`pb label add <id> <label>\` | Add a label to an issue |
 | \`pb ready\` | List open issues with no unresolved blockers |
+| \`pb tree\` | Display issues as a tree hierarchy |
+| \`pb projects\` | List all registered projects |
 
 All commands accept \`--json\` for machine-readable output.
 
 Issue IDs are 8-character hex strings. You can use any unique prefix to reference an issue (like git short hashes).
+
+## Project Scoping
+
+By default, all commands scope to the current project (auto-detected via git). Use these flags to change scope:
+
+- \`-g, --global\` — Show issues across all projects
+- \`--project <name>\` — Target a specific project by name or ID
+
+Projects are registered with \`pb init\` and identified by their git repository root. **Worktrees** of the same repository share the same project.
 
 ## Creating Issues
 
@@ -55,8 +67,11 @@ pb create "Add dark mode" \\
 ## Listing and Filtering
 
 \`\`\`bash
-# All open issues (default)
+# All open issues (default, current project)
 pb list
+
+# All open issues across all projects
+pb list --global
 
 # Filter by status, priority, type, assignee, or label
 pb list -s in_progress

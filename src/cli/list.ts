@@ -1,9 +1,8 @@
 import { type Command, Option } from "commander";
-import { getDb } from "../db/connection";
 import { listIssues } from "../services/issue";
 import type { Priority, IssueType, Status } from "../models/enums";
 import { STATUSES, PRIORITIES, ISSUE_TYPES } from "../models/enums";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerList(program: Command): void {
   program
@@ -24,7 +23,7 @@ export function registerList(program: Command): void {
         console.error("Invalid --limit value. Must be a positive integer.");
         process.exit(1);
       }
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
         const issues = listIssues(db, {
           status: opts.status as Status,
@@ -35,6 +34,7 @@ export function registerList(program: Command): void {
           parentId: opts.parent,
           limit,
           all: opts.all,
+          projectId,
         });
         output(issues, isJson(program));
       } catch (e: unknown) {

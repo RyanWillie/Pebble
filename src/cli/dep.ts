@@ -1,10 +1,9 @@
 import { type Command, Option } from "commander";
-import { getDb } from "../db/connection";
 import { addDependency, removeDependency, getDependencies } from "../services/dependency";
 import type { DependencyKind } from "../models/enums";
 import { DEPENDENCY_KINDS } from "../models/enums";
 import { resolveId } from "../services/id";
-import { isJson } from "./helpers";
+import { isJson, getContext } from "./helpers";
 
 export function registerDep(program: Command): void {
   const dep = program.command("dep").description("Manage dependencies between issues");
@@ -16,9 +15,9 @@ export function registerDep(program: Command): void {
     .argument("<target>", "Issue that blocks")
     .addOption(new Option("-k, --kind <kind>", "Dependency kind").choices(DEPENDENCY_KINDS).default("blocks"))
     .action((source: string, target: string, opts) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const result = addDependency(db, source, target, opts.kind as DependencyKind);
+        const result = addDependency(db, source, target, opts.kind as DependencyKind, projectId);
 
         if (isJson(program)) {
           console.log(JSON.stringify(result, null, 2));
@@ -41,11 +40,11 @@ export function registerDep(program: Command): void {
     .argument("<target>", "Target issue")
     .option("-k, --kind <kind>", "Dependency kind (removes all kinds if not specified)")
     .action((source: string, target: string, opts) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const sourceId = resolveId(db, source);
-        const targetId = resolveId(db, target);
-        removeDependency(db, source, target, opts.kind as DependencyKind | undefined);
+        const sourceId = resolveId(db, source, projectId);
+        const targetId = resolveId(db, target, projectId);
+        removeDependency(db, source, target, opts.kind as DependencyKind | undefined, projectId);
 
         if (isJson(program)) {
           console.log(JSON.stringify({ removed: true, source_id: sourceId, target_id: targetId }, null, 2));
@@ -66,9 +65,9 @@ export function registerDep(program: Command): void {
     .description("List dependencies for an issue")
     .argument("<id>", "Issue ID (or unique prefix)")
     .action((idPrefix: string) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
-        const id = resolveId(db, idPrefix);
+        const id = resolveId(db, idPrefix, projectId);
         const deps = getDependencies(db, id);
 
         if (isJson(program)) {

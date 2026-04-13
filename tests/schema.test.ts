@@ -20,6 +20,7 @@ describe("runMigrations", () => {
     expect(tableNames).toContain("labels");
     expect(tableNames).toContain("events");
     expect(tableNames).toContain("metadata");
+    expect(tableNames).toContain("projects");
   });
 
   test("creates FTS virtual table", () => {
@@ -71,7 +72,7 @@ describe("runMigrations", () => {
     const row = db.query("SELECT value FROM metadata WHERE key = 'schema_version'").get() as {
       value: string;
     };
-    expect(row.value).toBe("1");
+    expect(row.value).toBe("2");
   });
 
   test("is idempotent (running twice does not error)", () => {

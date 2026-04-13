@@ -1,10 +1,30 @@
 import type { Command } from "commander";
+import type { Database } from "bun:sqlite";
 import type { Issue } from "../models/issue";
 import type { Event } from "../models/event";
 import type { Dependency } from "../models/dependency";
+import { getDb, resolveProjectId } from "../db/connection";
 
 export function isJson(cmd: Command): boolean {
   return cmd.optsWithGlobals().json === true;
+}
+
+/**
+ * Open the global DB and resolve the current project ID based on CLI options.
+ * Returns { db, projectId } where projectId is null in global mode.
+ * On failure, prints error and exits.
+ */
+export function getContext(program: Command): { db: Database; projectId: string | null } {
+  const opts = program.optsWithGlobals();
+  const db = getDb();
+  try {
+    const projectId = resolveProjectId(db, { global: opts.global, project: opts.project });
+    return { db, projectId };
+  } catch (e) {
+    db.close();
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  }
 }
 
 export function output(data: unknown, json: boolean): void {

@@ -1,7 +1,6 @@
 import type { Command } from "commander";
-import { getDb } from "../db/connection";
 import { getReadyIssues } from "../services/issue";
-import { isJson, output } from "./helpers";
+import { isJson, output, getContext } from "./helpers";
 
 export function registerReady(program: Command): void {
   program
@@ -9,7 +8,7 @@ export function registerReady(program: Command): void {
     .description("List open issues with no unresolved blockers")
     .option("-n, --limit <n>", "Max results", "20")
     .action((opts) => {
-      const db = getDb(program.opts().dir);
+      const { db, projectId } = getContext(program);
       try {
         const limit = parseInt(opts.limit, 10);
         if (Number.isNaN(limit) || limit < 1) {
@@ -17,7 +16,7 @@ export function registerReady(program: Command): void {
           process.exit(1);
         }
 
-        const issues = getReadyIssues(db, limit);
+        const issues = getReadyIssues(db, limit, projectId);
 
         output(issues, isJson(program));
       } catch (e: unknown) {

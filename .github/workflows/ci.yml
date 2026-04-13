@@ -33,18 +33,23 @@ jobs:
           - target: bun-linux-x64
             artifact: pb-linux-x64
             outfile: pb
+            installer: install.sh
           - target: bun-linux-arm64
             artifact: pb-linux-arm64
             outfile: pb
+            installer: install.sh
           - target: bun-darwin-x64
             artifact: pb-darwin-x64
             outfile: pb
+            installer: install.sh
           - target: bun-darwin-arm64
             artifact: pb-darwin-arm64
             outfile: pb
+            installer: install.sh
           - target: bun-windows-x64
             artifact: pb-windows-x64
             outfile: pb.exe
+            installer: install.ps1
 
     steps:
       - uses: actions/checkout@v4
@@ -57,11 +62,14 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build binary
-        run: bun build src/index.ts --compile --target ${{ matrix.target }} --outfile ${{ matrix.outfile }}
+        run: bun build src/index.ts --compile --target ${{ matrix.target }} --outfile dist/${{ matrix.outfile }}
+
+      - name: Bundle install script
+        run: cp scripts/${{ matrix.installer }} dist/${{ matrix.installer }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.outfile }}
+          path: dist/
           retention-days: 30

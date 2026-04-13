@@ -1,6 +1,6 @@
 {
   "name": "pebble",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "bin": {
     "pb": "./src/index.ts"
@@ -9,6 +9,9 @@
     "dev": "bun run src/index.ts",
     "build": "bun build src/index.ts --compile --outfile pb",
     "test": "bun test"
+  },
+  "pi": {
+    "extensions": ["./extensions"]
   },
   "dependencies": {
     "commander": "^13.0.0"

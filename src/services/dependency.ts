@@ -14,10 +14,11 @@ export function addDependency(
   db: Database,
   sourcePrefix: string,
   targetPrefix: string,
-  kind: DependencyKind = "blocks"
+  kind: DependencyKind = "blocks",
+  projectId?: string | null
 ): Dependency {
-  const sourceId = resolveId(db, sourcePrefix);
-  const targetId = resolveId(db, targetPrefix);
+  const sourceId = resolveId(db, sourcePrefix, projectId);
+  const targetId = resolveId(db, targetPrefix, projectId);
 
   if (sourceId === targetId) {
     throw new Error("Cannot create a dependency from an issue to itself.");
@@ -49,10 +50,11 @@ export function removeDependency(
   db: Database,
   sourcePrefix: string,
   targetPrefix: string,
-  kind?: DependencyKind
+  kind?: DependencyKind,
+  projectId?: string | null
 ): void {
-  const sourceId = resolveId(db, sourcePrefix);
-  const targetId = resolveId(db, targetPrefix);
+  const sourceId = resolveId(db, sourcePrefix, projectId);
+  const targetId = resolveId(db, targetPrefix, projectId);
 
   let result;
   if (kind) {
