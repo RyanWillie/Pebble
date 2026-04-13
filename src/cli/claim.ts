@@ -12,7 +12,8 @@ export function registerClaim(program: Command): void {
       const { db, projectId } = getContext(program);
       try {
         const updates: Record<string, string> = { status: "in_progress" };
-        if (opts.assignee) updates.assignee = opts.assignee;
+        const assignee = opts.assignee ?? process.env.AGENT_NAME;
+        if (assignee) updates.assignee = assignee;
 
         const issue = updateIssue(db, idPrefix, updates, projectId);
 

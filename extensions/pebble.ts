@@ -6,7 +6,8 @@
  * from the CLI and renders it.
  *
  * Features:
- * - Live widget above the editor showing project pebbles
+ * - Boxed widget above the editor showing project pebbles
+ * - Assignee display — reads AGENT_NAME env var for identity
  * - Footer status with completion count
  * - Refreshes on every turn boundary
  * - System prompt nudge for task planning
@@ -15,7 +16,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext, Theme } from "@mariozechner/pi-coding-agent";
-import { Text, truncateToWidth, matchesKey } from "@mariozechner/pi-tui";
+import { Box, Text, truncateToWidth, visibleWidth, matchesKey } from "@mariozechner/pi-tui";
 
 interface Pebble {
 	id: string;
@@ -24,6 +25,8 @@ interface Pebble {
 	priority: string;
 	assignee: string | null;
 }
+
+const AGENT_NAME = process.env.AGENT_NAME ?? null;
 
 // ── CLI helpers ─────────────────────────────────────────────
 
@@ -76,7 +79,7 @@ class PebbleListComponent {
 		const lines: string[] = [""];
 
 		const title = th.fg("accent", ` 🪨 Pebbles (${done}/${this.pebbles.length}) `);
-		lines.push(truncateToWidth(th.fg("borderMuted", "───") + title + th.fg("borderMuted", "─".repeat(Math.max(0, width - 22))), width));
+		lines.push(truncateToWidth(th.fg("borderAccent", "───") + title + th.fg("borderAccent", "─".repeat(Math.max(0, width - 22))), width));
 		lines.push("");
 
 		if (this.pebbles.length === 0) {
@@ -89,7 +92,7 @@ class PebbleListComponent {
 					: th.fg("dim", "○");
 				const id = th.fg("dim", p.id.slice(0, 6));
 				const text = p.status === "closed" ? th.fg("dim", p.title) : p.title;
-				const assignee = p.assignee ? th.fg("muted", ` (${p.assignee})`) : "";
+				const assignee = p.assignee ? th.fg("muted", ` → ${p.assignee}`) : "";
 				lines.push(truncateToWidth(`  ${marker} ${id} ${text}${assignee}`, width));
 			}
 		}
@@ -112,7 +115,7 @@ class PebbleListComponent {
 // ── Extension ───────────────────────────────────────────────
 
 export default function pebbleExtension(pi: ExtensionAPI) {
-	/** IDs we've seen during this session — lets us track pebbles through closure */
+	/** IDs we've seen during this session */
 	let trackedIds = new Set<string>();
 	/** Current state of all tracked pebbles */
 	let pebbles: Pebble[] = [];
@@ -123,26 +126,18 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 	async function refresh(): Promise<boolean> {
 		if (!pbAvailable) return false;
 
-		// Get all open issues from pb
 		const open = await pbList(pi);
+		for (const p of open) trackedIds.add(p.id);
 
-		// Add any new open issues to our tracked set
-		for (const p of open) {
-			trackedIds.add(p.id);
-		}
-
-		// Build fresh pebble list: open issues + individually check tracked-but-missing ones
 		const openIds = new Set(open.map((p) => p.id));
 		const resolved: Pebble[] = [...open];
 
 		for (const id of trackedIds) {
 			if (openIds.has(id)) continue;
-			// Was tracked but not in open list — probably closed, check individually
 			const p = await pbShow(pi, id);
 			if (p) resolved.push(p);
 		}
 
-		// Sort: open/in_progress first, then closed; by priority within each group
 		const priorityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, none: 4 };
 		resolved.sort((a, b) => {
 			const aOpen = a.status !== "closed" ? 0 : 1;
@@ -153,7 +148,7 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 
 		const changed =
 			pebbles.length !== resolved.length ||
-			pebbles.some((p, i) => p.id !== resolved[i]?.id || p.status !== resolved[i]?.status);
+			pebbles.some((p, i) => p.id !== resolved[i]?.id || p.status !== resolved[i]?.status || p.assignee !== resolved[i]?.assignee);
 
 		pebbles = resolved;
 		return changed;
@@ -183,24 +178,12 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 			: theme.fg("dim", "○");
 		ctx.ui.setStatus("pebbles", `🪨 ${icon} ${theme.fg("dim", `${done}/${total}`)}`);
 
-		// Widget
+		// Widget — boxed with border
 		ctx.ui.setWidget("pebbles", (_tui, theme) => {
-			const header =
-				theme.fg("accent", "🪨 Pebbles ") +
-				theme.fg("dim", `(${done}/${total})`) +
-				(done === total && total > 0 ? " " + theme.fg("success", "✓") : "");
-
-			const lines = [header];
-			for (const p of pebbles) {
-				const marker =
-					p.status === "closed" ? theme.fg("success", " ✓ ")
-					: p.status === "in_progress" ? theme.fg("warning", " ◐ ")
-					: theme.fg("dim", " ○ ");
-				const title = p.status === "closed" ? theme.fg("dim", p.title) : p.title;
-				lines.push(marker + title);
-			}
-
-			return new Text(lines.join("\n"), 0, 0);
+			const inner = buildWidgetContent(theme, pebbles, done, total);
+			const box = new Box(1, 0, (s: string) => theme.bg("customMessageBg", s));
+			box.addChild(inner);
+			return box;
 		});
 	}
 
@@ -214,7 +197,6 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 		pbAvailable = result.code === 0;
 		if (!pbAvailable) return;
 
-		// Restore tracked IDs from session
 		for (const entry of ctx.sessionManager.getBranch()) {
 			if (entry.type === "custom" && (entry as any).customType === "pebble-tracked") {
 				const ids = (entry as any).data?.ids as string[] | undefined;
@@ -241,7 +223,6 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 		updateWidget(ctx);
 	});
 
-	// Refresh after every turn — agent may have created/closed pebbles
 	pi.on("turn_end", async (_event, ctx) => {
 		if (!pbAvailable) return;
 		const changed = await refresh();
@@ -255,10 +236,15 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 	pi.on("before_agent_start", async (event) => {
 		if (!pbAvailable) return;
 
+		const identity = AGENT_NAME ? `\nYou are agent "${AGENT_NAME}". ` : "\n";
+
 		const open = pebbles.filter((p) => p.status !== "closed");
 		const pebbleState =
 			open.length > 0
-				? `\n\nYour current open pebbles:\n${open.map((p) => `- [${p.status}] ${p.id} ${p.title}`).join("\n")}\n\nWork through these before creating new ones.`
+				? `\n\nYour current open pebbles:\n${open.map((p) => {
+					const assignee = p.assignee ? ` (claimed by ${p.assignee})` : "";
+					return `- [${p.status}] ${p.id} ${p.title}${assignee}`;
+				}).join("\n")}\n\nWork through these before creating new ones.`
 				: "";
 
 		return {
@@ -267,7 +253,7 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 				`
 
 ## Task Tracking
-
+${identity}
 This project uses \`pb\` for task tracking (see pebble skill for full CLI reference). For non-trivial multi-step work:
 
 1. **Plan** — \`pb create "short task description"\` for each step
@@ -301,4 +287,42 @@ Skip pebbles for trivial single-step tasks. Keep titles short and actionable.${p
 			});
 		},
 	});
+}
+
+// ── Widget content builder ──────────────────────────────────
+
+function buildWidgetContent(theme: Theme, pebbles: Pebble[], done: number, total: number): Text {
+	const lines: string[] = [];
+
+	// Header with progress
+	const allDone = done === total && total > 0;
+	const headerIcon = allDone ? theme.fg("success", "✓ ") : "";
+	const header =
+		theme.fg("accent", theme.bold("🪨 Pebbles")) +
+		"  " +
+		headerIcon +
+		theme.fg("dim", `${done}/${total} done`);
+	lines.push(header);
+
+	// Separator
+	lines.push(theme.fg("borderMuted", "─".repeat(40)));
+
+	// Pebble list
+	for (const p of pebbles) {
+		const marker =
+			p.status === "closed" ? theme.fg("success", "  ✓ ")
+			: p.status === "in_progress" ? theme.fg("warning", "  ◐ ")
+			: theme.fg("dim", "  ○ ");
+
+		const title = p.status === "closed" ? theme.fg("dim", p.title) : theme.bold(p.title);
+
+		let suffix = "";
+		if (p.assignee) {
+			suffix = "  " + theme.fg("muted", `→ ${p.assignee}`);
+		}
+
+		lines.push(marker + title + suffix);
+	}
+
+	return new Text(lines.join("\n"), 0, 0);
 }
