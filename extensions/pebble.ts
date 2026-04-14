@@ -16,7 +16,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext, Theme } from "@mariozechner/pi-coding-agent";
-import { Box, Text, Container, truncateToWidth, visibleWidth, matchesKey } from "@mariozechner/pi-tui";
+import { Box, Text, Container, truncateToWidth, matchesKey } from "@mariozechner/pi-tui";
 
 interface Pebble {
 	id: string;
@@ -52,11 +52,7 @@ async function pbShow(pi: ExtensionAPI, id: string): Promise<Pebble | null> {
 
 // ── Progress bar ────────────────────────────────────────────
 
-function progressBar(done: number, total: number, width: number, theme: Theme): string {
-	const filled = total > 0 ? Math.round((done / total) * width) : 0;
-	const empty = width - filled;
-	return theme.fg("success", "█".repeat(filled)) + theme.fg("dim", "░".repeat(empty));
-}
+
 
 // ── UI component for /pebbles ───────────────────────────────
 
@@ -134,23 +130,25 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 	async function refresh(): Promise<boolean> {
 		if (!pbAvailable) return false;
 
+		// Get open/in-progress issues — this is what the widget shows
 		const open = await pbList(pi);
 		for (const p of open) trackedIds.add(p.id);
 
-		const openIds = new Set(open.map((p) => p.id));
-		const resolved: Pebble[] = [...open];
+		// Only show non-closed pebbles. Drop closed ones from tracking.
+		const resolved = open.filter((p) => p.status !== "closed");
 
+		// Remove closed IDs from tracked set so they don't come back
+		const openIds = new Set(resolved.map((p) => p.id));
 		for (const id of trackedIds) {
-			if (openIds.has(id)) continue;
-			const p = await pbShow(pi, id);
-			if (p) resolved.push(p);
+			if (!openIds.has(id)) trackedIds.delete(id);
 		}
 
 		const priorityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, none: 4 };
 		resolved.sort((a, b) => {
-			const aOpen = a.status !== "closed" ? 0 : 1;
-			const bOpen = b.status !== "closed" ? 0 : 1;
-			if (aOpen !== bOpen) return aOpen - bOpen;
+			// in_progress first, then open
+			const aIp = a.status === "in_progress" ? 0 : 1;
+			const bIp = b.status === "in_progress" ? 0 : 1;
+			if (aIp !== bIp) return aIp - bIp;
 			return (priorityOrder[a.priority] ?? 4) - (priorityOrder[b.priority] ?? 4);
 		});
 
@@ -175,20 +173,17 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 			return;
 		}
 
-		const done = pebbles.filter((p) => p.status === "closed").length;
 		const total = pebbles.length;
+		const inProgress = pebbles.filter((p) => p.status === "in_progress").length;
 		const theme = ctx.ui.theme;
 
 		// Footer status
-		const icon =
-			done === total ? theme.fg("success", "✓")
-			: pebbles.some((p) => p.status === "in_progress") ? theme.fg("warning", "◐")
-			: theme.fg("dim", "○");
-		ctx.ui.setStatus("pebbles", `🪨 ${icon} ${theme.fg("dim", `${done}/${total}`)}`);
+		const icon = inProgress > 0 ? theme.fg("warning", "◐") : theme.fg("dim", "○");
+		ctx.ui.setStatus("pebbles", `🪨 ${icon} ${theme.fg("dim", `${total}`)}`);
 
 		// Widget
 		ctx.ui.setWidget("pebbles", (_tui, theme) => {
-			return buildWidget(theme, pebbles, done, total);
+			return buildWidget(theme, pebbles);
 		});
 	}
 
@@ -296,18 +291,17 @@ Skip pebbles for trivial single-step tasks. Keep titles short and actionable.${p
 
 // ── Widget builder ──────────────────────────────────────────
 
-function buildWidget(theme: Theme, pebbles: Pebble[], done: number, total: number): Box {
-	const allDone = done === total && total > 0;
-	const barWidth = 16;
+function buildWidget(theme: Theme, pebbles: Pebble[]): Box {
+	const total = pebbles.length;
+	const inProgress = pebbles.filter((p) => p.status === "in_progress").length;
 
-	// Header line: icon + title + spacer + count
-	const countText = allDone
-		? theme.fg("success", theme.bold(`${done}/${total} ✓`))
-		: theme.fg("dim", `${done}/${total}`);
+	// Header
+	const countParts: string[] = [];
+	if (inProgress > 0) countParts.push(theme.fg("warning", `${inProgress} active`));
+	const remaining = total - inProgress;
+	if (remaining > 0) countParts.push(theme.fg("dim", `${remaining} pending`));
+	const countText = countParts.join(theme.fg("dim", ", "));
 	const header = theme.bold(theme.fg("accent", "🪨 Pebbles")) + "  " + countText;
-
-	// Progress bar
-	const bar = progressBar(done, total, barWidth, theme);
 
 	// Task lines
 	const tasks: string[] = [];
@@ -315,12 +309,9 @@ function buildWidget(theme: Theme, pebbles: Pebble[], done: number, total: numbe
 		let marker: string;
 		let title: string;
 
-		if (p.status === "closed") {
-			marker = theme.fg("success", "✓");
-			title = theme.fg("dim", p.title);
-		} else if (p.status === "in_progress") {
+		if (p.status === "in_progress") {
 			marker = theme.fg("warning", "◐");
-			title = p.title;
+			title = theme.bold(p.title);
 		} else {
 			marker = theme.fg("dim", "○");
 			title = p.title;
@@ -329,13 +320,13 @@ function buildWidget(theme: Theme, pebbles: Pebble[], done: number, total: numbe
 		let line = `${marker}  ${title}`;
 
 		if (p.assignee) {
-			line += "  " + theme.fg("muted", theme.italic(p.assignee));
+			line += "  " + theme.fg("accent", "→ ") + theme.fg("muted", p.assignee);
 		}
 
 		tasks.push(line);
 	}
 
-	const content = [header, bar, "", ...tasks].join("\n");
+	const content = [header, ...tasks].join("\n");
 	const text = new Text(content, 0, 0);
 
 	const box = new Box(
