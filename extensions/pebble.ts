@@ -16,7 +16,7 @@
  */
 
 import type { ExtensionAPI, ExtensionContext, Theme } from "@mariozechner/pi-coding-agent";
-import { Box, Text, truncateToWidth, visibleWidth, matchesKey } from "@mariozechner/pi-tui";
+import { Box, Text, Container, truncateToWidth, visibleWidth, matchesKey } from "@mariozechner/pi-tui";
 
 interface Pebble {
 	id: string;
@@ -48,6 +48,14 @@ async function pbShow(pi: ExtensionAPI, id: string): Promise<Pebble | null> {
 	} catch {
 		return null;
 	}
+}
+
+// ── Progress bar ────────────────────────────────────────────
+
+function progressBar(done: number, total: number, width: number, theme: Theme): string {
+	const filled = total > 0 ? Math.round((done / total) * width) : 0;
+	const empty = width - filled;
+	return theme.fg("success", "█".repeat(filled)) + theme.fg("dim", "░".repeat(empty));
 }
 
 // ── UI component for /pebbles ───────────────────────────────
@@ -178,12 +186,9 @@ export default function pebbleExtension(pi: ExtensionAPI) {
 			: theme.fg("dim", "○");
 		ctx.ui.setStatus("pebbles", `🪨 ${icon} ${theme.fg("dim", `${done}/${total}`)}`);
 
-		// Widget — boxed with border
+		// Widget
 		ctx.ui.setWidget("pebbles", (_tui, theme) => {
-			const inner = buildWidgetContent(theme, pebbles, done, total);
-			const box = new Box(1, 0, (s: string) => theme.bg("customMessageBg", s));
-			box.addChild(inner);
-			return box;
+			return buildWidget(theme, pebbles, done, total);
 		});
 	}
 
@@ -289,40 +294,55 @@ Skip pebbles for trivial single-step tasks. Keep titles short and actionable.${p
 	});
 }
 
-// ── Widget content builder ──────────────────────────────────
+// ── Widget builder ──────────────────────────────────────────
 
-function buildWidgetContent(theme: Theme, pebbles: Pebble[], done: number, total: number): Text {
-	const lines: string[] = [];
-
-	// Header with progress
+function buildWidget(theme: Theme, pebbles: Pebble[], done: number, total: number): Box {
 	const allDone = done === total && total > 0;
-	const headerIcon = allDone ? theme.fg("success", "✓ ") : "";
-	const header =
-		theme.fg("accent", theme.bold("🪨 Pebbles")) +
-		"  " +
-		headerIcon +
-		theme.fg("dim", `${done}/${total} done`);
-	lines.push(header);
+	const barWidth = 16;
 
-	// Separator
-	lines.push(theme.fg("borderMuted", "─".repeat(40)));
+	// Header line: icon + title + spacer + count
+	const countText = allDone
+		? theme.fg("success", theme.bold(`${done}/${total} ✓`))
+		: theme.fg("dim", `${done}/${total}`);
+	const header = theme.bold(theme.fg("accent", "🪨 Pebbles")) + "  " + countText;
 
-	// Pebble list
+	// Progress bar
+	const bar = progressBar(done, total, barWidth, theme);
+
+	// Task lines
+	const tasks: string[] = [];
 	for (const p of pebbles) {
-		const marker =
-			p.status === "closed" ? theme.fg("success", "  ✓ ")
-			: p.status === "in_progress" ? theme.fg("warning", "  ◐ ")
-			: theme.fg("dim", "  ○ ");
+		let marker: string;
+		let title: string;
 
-		const title = p.status === "closed" ? theme.fg("dim", p.title) : theme.bold(p.title);
-
-		let suffix = "";
-		if (p.assignee) {
-			suffix = "  " + theme.fg("muted", `→ ${p.assignee}`);
+		if (p.status === "closed") {
+			marker = theme.fg("success", "✓");
+			title = theme.fg("dim", p.title);
+		} else if (p.status === "in_progress") {
+			marker = theme.fg("warning", "◐");
+			title = p.title;
+		} else {
+			marker = theme.fg("dim", "○");
+			title = p.title;
 		}
 
-		lines.push(marker + title + suffix);
+		let line = `${marker}  ${title}`;
+
+		if (p.assignee) {
+			line += "  " + theme.fg("muted", theme.italic(p.assignee));
+		}
+
+		tasks.push(line);
 	}
 
-	return new Text(lines.join("\n"), 0, 0);
+	const content = [header, bar, "", ...tasks].join("\n");
+	const text = new Text(content, 0, 0);
+
+	const box = new Box(
+		1, // paddingX
+		0, // paddingY
+		(s: string) => theme.bg("toolSuccessBg", s),
+	);
+	box.addChild(text);
+	return box;
 }
